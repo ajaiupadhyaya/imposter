@@ -15,6 +15,10 @@ service cloud.firestore {
         get(/databases/$(database)/documents/sessions/$(sessionId)).data.hostId == request.auth.uid;
     }
 
+    function isSessionLobby(sessionId) {
+      return get(/databases/$(database)/documents/sessions/$(sessionId)).data.status == "lobby";
+    }
+
     match /sessions/{sessionId} {
       allow read: if isSessionPlayer(sessionId);
       allow create: if isSignedIn() && request.resource.data.hostId == request.auth.uid;
@@ -22,7 +26,8 @@ service cloud.firestore {
       allow delete: if isSessionHost(sessionId);
 
       match /players/{playerId} {
-        allow read: if isSessionPlayer(sessionId);
+        // Allow lobby reads so clients can validate duplicate names before join.
+        allow read: if isSessionPlayer(sessionId) || (isSignedIn() && isSessionLobby(sessionId));
         allow create: if isSignedIn() && request.auth.uid == playerId;
         allow update: if isSignedIn() && (request.auth.uid == playerId || isSessionHost(sessionId));
         allow delete: if isSignedIn() && (request.auth.uid == playerId || isSessionHost(sessionId));
