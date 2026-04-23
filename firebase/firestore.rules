@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSessionPlayer(sessionId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/sessions/$(sessionId)/players/$(request.auth.uid));
+    }
+
+    function isSessionHost(sessionId) {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/sessions/$(sessionId)).data.hostId == request.auth.uid;
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if isSessionPlayer(sessionId);
+      allow create: if isSignedIn() && request.resource.data.hostId == request.auth.uid;
+      allow update: if isSessionHost(sessionId);
+      allow delete: if isSessionHost(sessionId);
+
+      match /players/{playerId} {
+        allow read: if isSessionPlayer(sessionId);
+        allow create: if isSignedIn() && request.auth.uid == playerId;
+        allow update: if isSignedIn() && (request.auth.uid == playerId || isSessionHost(sessionId));
+        allow delete: if isSignedIn() && (request.auth.uid == playerId || isSessionHost(sessionId));
+      }
+
+      match /privateRoles/{playerId} {
+        allow read: if isSignedIn() && request.auth.uid == playerId;
+        allow write: if false;
+      }
+    }
+  }
+}
