@@ -2,65 +2,71 @@
 
 Web version of the Imposter party game built with React + TypeScript + Firebase.
 
-## 1) Configure Firebase Web App
+## Fast path (copy/paste)
 
-Create a Web App in your Firebase project, then copy env values into `web/.env`:
-
-```bash
-cp .env.example .env
-```
-
-Fill:
-
-- `VITE_FIREBASE_API_KEY`
-- `VITE_FIREBASE_AUTH_DOMAIN`
-- `VITE_FIREBASE_PROJECT_ID`
-- `VITE_FIREBASE_STORAGE_BUCKET`
-- `VITE_FIREBASE_MESSAGING_SENDER_ID`
-- `VITE_FIREBASE_APP_ID`
-
-## 2) Run locally
+Run these commands in order:
 
 ```bash
-cd web
+# 0) install Firebase CLI once (if needed)
+npm install -g firebase-tools
+firebase login
+
+# 1) backend deploy (rules + functions)
+cd firebase/functions
 npm install
+npm run build
+cd ..
+firebase deploy --only firestore:rules,functions
+
+# 2) web app setup
+cd ../web
+cp .env.example .env
+# fill .env with Firebase Web App config values
+npm install
+npm run preflight
 npm run dev
 ```
 
-Open the local URL printed by Vite.
+Then open the local URL from Vite and test with two browser windows/devices.
 
-## 3) Build for production
+## Required Firebase console setup
+
+1. Create/select a Firebase project.
+2. Enable **Authentication > Anonymous** sign-in.
+3. Create **Firestore** database.
+4. Register a **Web app** in project settings and copy config into `web/.env`.
+5. (Recommended) Configure Firestore TTL policy using `expiresAt` field.
+
+## Local testing checklist
+
+- Host joins and sees session ID + QR.
+- Second player joins by session code.
+- Start game requires 3+ players.
+- Private word is shown per player.
+- Clue turn order progresses.
+- Voting resolves to results (with winner reason).
+- Play again and end game both work.
+
+## Deploy web to Firebase Hosting
+
+From `web/`:
 
 ```bash
-npm run build
+npm run deploy:firebase
 ```
 
-Output is in `web/dist`.
+`npm run deploy:firebase` runs:
+1) env preflight checks, 2) production build, 3) hosting deploy.
 
-## 4) Deploy options (no Apple developer fee)
+## Important: Firebase plan requirement
 
-### Option A: Firebase Hosting (recommended)
+- This project uses Cloud Functions for secure role assignment and vote finalization.
+- Deploying functions requires Firebase **Blaze** plan (pay-as-you-go).
+- If you stay on Spark (free), functions deploy will fail with the exact error you saw.
 
-```bash
-cd web
-npm run build
-firebase init hosting
-# choose your Firebase project
-# set public directory: dist
-# configure as single-page app: Yes
-firebase deploy --only hosting
-```
+## Optional: deploy to Vercel/Netlify
 
-### Option B: Vercel or Netlify
-
-- Import this repo
-- Set root directory to `web`
-- Set build command: `npm run build`
-- Set output directory: `dist`
-- Add same `VITE_FIREBASE_*` env vars in project settings
-
-## Notes
-
-- App uses Firestore + Cloud Functions from `../firebase`.
-- Anonymous Auth must be enabled in Firebase Auth.
-- Session expiry depends on Firestore TTL policy for `expiresAt`.
+- Root directory: `web`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Add all `VITE_FIREBASE_*` vars in project settings

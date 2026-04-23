@@ -4,9 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "preflight": "node ./scripts/preflight.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "prepare:hosting": "rm -rf ../firebase/hosting_dist && mkdir -p ../firebase/hosting_dist && cp -R dist/. ../firebase/hosting_dist/",
+    "deploy:firebase": "npm run preflight && npm run build && npm run prepare:hosting && firebase deploy --config ../firebase/firebase.json --only hosting"
   },
   "dependencies": {
     "firebase": "^11.0.1",
