@@ -13,15 +13,15 @@ struct NameEntryView: View {
                 .font(.title2.bold())
             TextField(placeholder, text: $text)
                 .padding()
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface)
+                .border(Theme.outline, width: 1)
                 .onChange(of: text) { newValue in
                     if newValue.count > 16 {
                         text = String(newValue.prefix(16))
                     }
                 }
             Button(ctaTitle, action: onSubmit)
-                .buttonStyle(PrimaryButtonStyle(color: Theme.accentBlue))
+                .buttonStyle(PrimaryButtonStyle(color: Theme.text))
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding()

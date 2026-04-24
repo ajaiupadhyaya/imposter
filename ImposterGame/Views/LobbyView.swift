@@ -31,8 +31,8 @@ struct LobbyView: View {
                             Spacer()
                         }
                         .padding()
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .background(Theme.surface)
+                        .border(Theme.outline, width: 1)
                         .contextMenu {
                             if sessionVM.isHostFlow, let id = player.id, id != sessionVM.currentPlayerId {
                                 Button("Kick Player", role: .destructive) {
@@ -58,7 +58,7 @@ struct LobbyView: View {
                     Button("Start Game") {
                         Task { await sessionVM.startGame() }
                     }
-                    .buttonStyle(PrimaryButtonStyle(color: Theme.accentPurple))
+                    .buttonStyle(PrimaryButtonStyle(color: Theme.text))
                     .disabled(sessionVM.players.count < 3)
                 }
             }

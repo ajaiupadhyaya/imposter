@@ -34,8 +34,8 @@ struct ClueRoundView: View {
                                 .foregroundStyle(player.clue == nil ? .secondary : .white)
                         }
                         .padding()
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .background(Theme.surface)
+                        .border(Theme.outline, width: 1)
                     }
                 }
             }
@@ -45,8 +45,8 @@ struct ClueRoundView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .padding()
-                    .background(Theme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.surface)
+                    .border(Theme.outline, width: 1)
                 Button("Submit Clue") {
                     Task {
                         await gameVM.submitClue(
@@ -55,7 +55,7 @@ struct ClueRoundView: View {
                         )
                     }
                 }
-                .buttonStyle(PrimaryButtonStyle(color: Theme.accentPurple))
+                .buttonStyle(PrimaryButtonStyle(color: Theme.text))
             } else {
                 Text("Waiting for your turn...")
                     .foregroundStyle(.secondary)

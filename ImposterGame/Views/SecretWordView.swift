@@ -17,8 +17,8 @@ struct SecretWordView: View {
                         .multilineTextAlignment(.center)
                         .padding()
                         .frame(maxWidth: .infinity)
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .background(Theme.surface)
+                        .border(Theme.outline, width: 1)
 
                     Text("Auto-hide in \(secondsRemaining)s")
                         .foregroundStyle(.secondary)
@@ -26,7 +26,7 @@ struct SecretWordView: View {
                     Button("I've seen my word") {
                         gameVM.hideWord()
                     }
-                    .buttonStyle(PrimaryButtonStyle(color: Theme.accentBlue))
+                    .buttonStyle(PrimaryButtonStyle(color: Theme.text))
                 }
                 .padding()
                 .onAppear {

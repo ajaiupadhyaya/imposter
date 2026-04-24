@@ -15,11 +15,13 @@ struct HomeView: View {
             VStack(spacing: 10) {
                 Image(systemName: "theatermasks.fill")
                     .font(.system(size: 64))
-                    .foregroundStyle(Theme.accentPurple)
+                    .foregroundStyle(Theme.accentBlue)
                 Text("Imposter")
-                    .font(.system(size: 44, weight: .heavy, design: .rounded))
+                    .font(.custom("Inter", size: 44).weight(.heavy))
+                    .foregroundStyle(Theme.text)
                 Text("Party deduction game")
-                    .foregroundStyle(.white.opacity(0.75))
+                    .font(.custom("Inter", size: 16))
+                    .foregroundStyle(Theme.textSubtle)
             }
 
             VStack(spacing: 14) {
@@ -54,10 +56,10 @@ struct HomeView: View {
                 TextField("Session ID", text: $joinSessionId)
                     .textInputAutocapitalization(.characters)
                     .padding()
-                    .background(Theme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.surface)
+                    .border(Theme.outline, width: 1)
                 Button("Scan QR Code") { showScanner = true }
-                    .buttonStyle(PrimaryButtonStyle(color: Theme.accentPurple))
+                    .buttonStyle(PrimaryButtonStyle(color: Theme.text))
                 NameEntryView(
                     title: "Player Name",
                     placeholder: "What's your name?",
@@ -91,10 +93,10 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.custom("Inter", size: 16).weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(color.opacity(configuration.isPressed ? 0.8 : 1.0))
-            .foregroundStyle(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(Theme.surface)
+            .border(Theme.outline, width: 1)
     }
 }

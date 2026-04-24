@@ -50,18 +50,18 @@ struct ResultsView: View {
                 }
             }
             .padding()
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .background(Theme.surface)
+            .border(Theme.outline, width: 1)
 
             Button("Play Again") {
                 Task { await gameVM.playAgain(sessionId: sessionVM.sessionId) }
             }
-            .buttonStyle(PrimaryButtonStyle(color: Theme.accentGreen))
+            .buttonStyle(PrimaryButtonStyle(color: Theme.text))
 
             Button("End Game") {
                 Task { await sessionVM.endGame() }
             }
-            .buttonStyle(PrimaryButtonStyle(color: Theme.accentPurple))
+            .buttonStyle(PrimaryButtonStyle(color: Theme.text))
         }
         .padding()
         .onAppear {

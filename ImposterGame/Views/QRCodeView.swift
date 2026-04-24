@@ -13,7 +13,7 @@ struct QRCodeView: View {
                     .frame(maxWidth: 320, maxHeight: 320)
                     .padding(12)
                     .background(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .border(Theme.outline, width: 1)
             } else {
                 Image(systemName: "qrcode")
                     .font(.system(size: 120))

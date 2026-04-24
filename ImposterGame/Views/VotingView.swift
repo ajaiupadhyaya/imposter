@@ -33,8 +33,8 @@ struct VotingView: View {
                             }
                             .padding()
                             .frame(maxWidth: .infinity)
-                            .background(Theme.card)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .background(Theme.surface)
+                            .border(Theme.outline, width: 1)
                         }
                         .disabled(player.id == sessionVM.currentPlayerId)
                     }
@@ -47,7 +47,7 @@ struct VotingView: View {
                     await gameVM.maybeRevealResults(sessionId: sessionVM.sessionId, players: sessionVM.players)
                 }
             }
-            .buttonStyle(PrimaryButtonStyle(color: Theme.accentBlue))
+            .buttonStyle(PrimaryButtonStyle(color: Theme.text))
             .disabled(gameVM.voteSelection == nil)
         }
         .padding()
