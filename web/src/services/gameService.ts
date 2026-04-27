@@ -16,7 +16,7 @@ import {
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../lib/firebase";
-import type { Player, Session } from "../types";
+import type { Player, PrivateRole, Session } from "../types";
 
 const sessionCollection = collection(db, "sessions");
 
@@ -82,13 +82,17 @@ export function observePlayers(sessionId: string, cb: (players: Player[]) => voi
   });
 }
 
-export function observePrivateWord(
+export function observePrivateRole(
   sessionId: string,
   playerId: string,
-  cb: (word: string | null) => void
+  cb: (role: PrivateRole) => void
 ): Unsubscribe {
   return onSnapshot(doc(db, "sessions", sessionId, "privateRoles", playerId), (snap) => {
-    cb((snap.data()?.word as string | undefined) ?? null);
+    const data = snap.data() as PrivateRole | undefined;
+    cb({
+      word: data?.word ?? null,
+      isImposter: data?.isImposter ?? false
+    });
   });
 }
 
@@ -100,6 +104,42 @@ export async function setCategory(sessionId: string, category: string): Promise<
 
 export async function startGame(sessionId: string): Promise<void> {
   const callable = httpsCallable(functions, "startGameRound");
+  await callable({ sessionId });
+}
+
+export async function submitProposedWord(sessionId: string, playerId: string, word: string): Promise<void> {
+  await updateDoc(doc(db, "sessions", sessionId, "players", playerId), { proposedWord: word });
+}
+
+export async function beginWordVoting(sessionId: string): Promise<void> {
+  const callable = httpsCallable(functions, "beginWordVoting");
+  await callable({ sessionId });
+}
+
+export async function submitWordVote(sessionId: string, playerId: string, word: string): Promise<void> {
+  await updateDoc(doc(db, "sessions", sessionId, "players", playerId), { wordVote: word });
+}
+
+export async function finalizeWordVote(sessionId: string): Promise<void> {
+  const callable = httpsCallable(functions, "finalizeWordVote");
+  await callable({ sessionId });
+}
+
+export async function submitProposedHint(sessionId: string, playerId: string, hint: string): Promise<void> {
+  await updateDoc(doc(db, "sessions", sessionId, "players", playerId), { proposedHint: hint });
+}
+
+export async function beginHintVoting(sessionId: string): Promise<void> {
+  const callable = httpsCallable(functions, "beginHintVoting");
+  await callable({ sessionId });
+}
+
+export async function submitHintVote(sessionId: string, playerId: string, hint: string): Promise<void> {
+  await updateDoc(doc(db, "sessions", sessionId, "players", playerId), { hintVote: hint });
+}
+
+export async function finalizeHintVote(sessionId: string): Promise<void> {
+  const callable = httpsCallable(functions, "finalizeHintVote");
   await callable({ sessionId });
 }
 

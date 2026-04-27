@@ -94,26 +94,37 @@ export const startGameRound = onCall(async (request) => {
     throw new HttpsError("failed-precondition", "No words in selected category.");
   }
 
-  const pair = random(pool);
   const imposterPlayer = random(players);
-  const turnOrder = shuffled(players.map((p) => p.id));
+  const pair = random(pool);
 
   const batch = db.batch();
   for (const player of players) {
-    batch.update(player.ref, { clue: null, vote: null, isEliminated: false });
+    batch.update(player.ref, {
+      clue: null,
+      vote: null,
+      isEliminated: false,
+      proposedWord: null,
+      wordVote: null,
+      proposedHint: null,
+      hintVote: null
+    });
     const isImposter = player.id === imposterPlayer.id;
     const privateRoleRef = sessionRef.collection("privateRoles").doc(player.id);
     batch.set(privateRoleRef, {
-      word: isImposter ? pair.imposterWord : pair.word,
+      word: null,
       isImposter,
+      fallbackWord: pair.word,
+      fallbackImposterWord: pair.imposterWord,
       updatedAt: Timestamp.now()
     });
   }
 
   batch.update(sessionRef, {
-    status: "playing",
-    turnOrder,
+    status: "word_submission",
+    turnOrder: [],
     currentTurnIndex: 0,
+    chosenWord: null,
+    chosenHint: null,
     revealedImposterId: null,
     revealedImposterWord: null,
     resultWinner: null,
@@ -151,6 +162,8 @@ export const resetRound = onCall(async (request) => {
     currentRound: (sessionData.currentRound ?? 1) + 1,
     currentTurnIndex: 0,
     turnOrder: [],
+    chosenWord: null,
+    chosenHint: null,
     revealedImposterId: null,
     revealedImposterWord: null,
     resultWinner: null,
@@ -161,6 +174,223 @@ export const resetRound = onCall(async (request) => {
     resultTopVotedPlayerIds: []
   });
   return { ok: true };
+});
+
+export const beginWordVoting = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Must be signed in.");
+  }
+  const sessionId = request.data?.sessionId as string | undefined;
+  if (!sessionId) {
+    throw new HttpsError("invalid-argument", "Missing sessionId.");
+  }
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerSnap = await sessionRef.collection("players").get();
+  const players = playerSnap.docs;
+  if (players.length < 3) {
+    throw new HttpsError("failed-precondition", "Need at least 3 players.");
+  }
+
+  const everyoneSubmittedWord = players.every((player) => {
+    const proposedWord = (player.data().proposedWord as string | undefined) ?? "";
+    return proposedWord.trim().length > 0;
+  });
+  if (!everyoneSubmittedWord) {
+    throw new HttpsError("failed-precondition", "Not all players submitted a word.");
+  }
+
+  await sessionRef.update({ status: "word_voting" });
+  return { ok: true };
+});
+
+export const finalizeWordVote = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Must be signed in.");
+  }
+  const sessionId = request.data?.sessionId as string | undefined;
+  if (!sessionId) {
+    throw new HttpsError("invalid-argument", "Missing sessionId.");
+  }
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerSnap = await sessionRef.collection("players").get();
+  const players = playerSnap.docs;
+  if (players.length < 3) {
+    throw new HttpsError("failed-precondition", "Need at least 3 players.");
+  }
+
+  const rolesSnap = await sessionRef.collection("privateRoles").get();
+  const imposterRole = rolesSnap.docs.find((doc) => doc.data().isImposter === true);
+  if (!imposterRole) {
+    throw new HttpsError("failed-precondition", "Imposter role missing.");
+  }
+  const imposterId = imposterRole.id;
+  const nonImposters = players.filter((p) => p.id !== imposterId);
+
+  const allProposedWordValues = players
+    .map((p) => ((p.data().proposedWord as string | undefined) ?? "").trim().toLowerCase())
+    .filter((word) => word.length > 0);
+
+  const votersCompleted = nonImposters.every((p) => {
+    const vote = (p.data().wordVote as string | undefined) ?? "";
+    return vote.trim().length > 0;
+  });
+  if (!votersCompleted) {
+    throw new HttpsError("failed-precondition", "Not all non-imposters have voted for a word.");
+  }
+
+  const voteTally: Record<string, number> = {};
+  for (const player of nonImposters) {
+    const vote = ((player.data().wordVote as string | undefined) ?? "").trim().toLowerCase();
+    if (!vote) continue;
+    voteTally[vote] = (voteTally[vote] ?? 0) + 1;
+  }
+
+  let selectedWord: string | null = null;
+  const voteEntries = Object.entries(voteTally);
+  if (voteEntries.length > 0) {
+    const highest = Math.max(...voteEntries.map(([, count]) => count));
+    const topWords = voteEntries.filter(([, count]) => count === highest).map(([word]) => word);
+    selectedWord = random(topWords);
+  } else if (allProposedWordValues.length > 0) {
+    selectedWord = random(allProposedWordValues);
+  }
+
+  const fallbackWord = (imposterRole.data().fallbackWord as string | undefined) ?? null;
+  const chosenWord = selectedWord ?? fallbackWord;
+  if (!chosenWord) {
+    throw new HttpsError("failed-precondition", "No chosen word available.");
+  }
+
+  await sessionRef.update({
+    status: "hint_submission",
+    chosenWord
+  });
+  return { ok: true, chosenWord };
+});
+
+export const beginHintVoting = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Must be signed in.");
+  }
+  const sessionId = request.data?.sessionId as string | undefined;
+  if (!sessionId) {
+    throw new HttpsError("invalid-argument", "Missing sessionId.");
+  }
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerSnap = await sessionRef.collection("players").get();
+  const players = playerSnap.docs;
+  if (players.length < 3) {
+    throw new HttpsError("failed-precondition", "Need at least 3 players.");
+  }
+
+  const rolesSnap = await sessionRef.collection("privateRoles").get();
+  const imposterRole = rolesSnap.docs.find((doc) => doc.data().isImposter === true);
+  if (!imposterRole) {
+    throw new HttpsError("failed-precondition", "Imposter role missing.");
+  }
+  const imposterId = imposterRole.id;
+  const nonImposters = players.filter((p) => p.id !== imposterId);
+
+  const everyoneSubmittedHint = nonImposters.every((player) => {
+    const proposedHint = (player.data().proposedHint as string | undefined) ?? "";
+    return proposedHint.trim().length > 0;
+  });
+  if (!everyoneSubmittedHint) {
+    throw new HttpsError("failed-precondition", "Not all non-imposters submitted a hint.");
+  }
+
+  await sessionRef.update({ status: "hint_voting" });
+  return { ok: true };
+});
+
+export const finalizeHintVote = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Must be signed in.");
+  }
+  const sessionId = request.data?.sessionId as string | undefined;
+  if (!sessionId) {
+    throw new HttpsError("invalid-argument", "Missing sessionId.");
+  }
+
+  const sessionRef = db.collection("sessions").doc(sessionId);
+  const playerSnap = await sessionRef.collection("players").get();
+  const players = playerSnap.docs;
+  if (players.length < 3) {
+    throw new HttpsError("failed-precondition", "Need at least 3 players.");
+  }
+
+  const rolesSnap = await sessionRef.collection("privateRoles").get();
+  const imposterRole = rolesSnap.docs.find((doc) => doc.data().isImposter === true);
+  if (!imposterRole) {
+    throw new HttpsError("failed-precondition", "Imposter role missing.");
+  }
+  const imposterId = imposterRole.id;
+  const nonImposters = players.filter((p) => p.id !== imposterId);
+
+  const allProposedHintValues = nonImposters
+    .map((p) => ((p.data().proposedHint as string | undefined) ?? "").trim().toLowerCase())
+    .filter((hint) => hint.length > 0);
+
+  const votersCompleted = nonImposters.every((p) => {
+    const vote = (p.data().hintVote as string | undefined) ?? "";
+    return vote.trim().length > 0;
+  });
+  if (!votersCompleted) {
+    throw new HttpsError("failed-precondition", "Not all non-imposters have voted for a hint.");
+  }
+
+  const voteTally: Record<string, number> = {};
+  for (const player of nonImposters) {
+    const vote = ((player.data().hintVote as string | undefined) ?? "").trim().toLowerCase();
+    if (!vote) continue;
+    voteTally[vote] = (voteTally[vote] ?? 0) + 1;
+  }
+
+  let selectedHint: string | null = null;
+  const voteEntries = Object.entries(voteTally);
+  if (voteEntries.length > 0) {
+    const highest = Math.max(...voteEntries.map(([, count]) => count));
+    const topHints = voteEntries.filter(([, count]) => count === highest).map(([hint]) => hint);
+    selectedHint = random(topHints);
+  } else if (allProposedHintValues.length > 0) {
+    selectedHint = random(allProposedHintValues);
+  }
+
+  const fallbackHint = (imposterRole.data().fallbackImposterWord as string | undefined) ?? null;
+  const chosenHint = selectedHint ?? fallbackHint;
+  const chosenWord = (await sessionRef.get()).data()?.chosenWord as string | undefined;
+  if (!chosenHint || !chosenWord) {
+    throw new HttpsError("failed-precondition", "Cannot start round without chosen word and hint.");
+  }
+
+  const turnOrder = shuffled(players.map((p) => p.id));
+  const batch = db.batch();
+  for (const player of players) {
+    const roleRef = sessionRef.collection("privateRoles").doc(player.id);
+    const isImposter = player.id === imposterId;
+    batch.set(
+      roleRef,
+      {
+        word: isImposter ? chosenHint : chosenWord,
+        isImposter,
+        updatedAt: Timestamp.now()
+      },
+      { merge: true }
+    );
+  }
+
+  batch.update(sessionRef, {
+    status: "playing",
+    chosenHint,
+    turnOrder,
+    currentTurnIndex: 0
+  });
+  await batch.commit();
+
+  return { ok: true, chosenHint };
 });
 
 export const finalizeVotes = onCall(async (request) => {

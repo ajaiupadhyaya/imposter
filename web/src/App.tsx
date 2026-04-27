@@ -5,26 +5,38 @@ import SecretWordScreen from "./components/SecretWordScreen";
 import ClueRoundScreen from "./components/ClueRoundScreen";
 import VotingScreen from "./components/VotingScreen";
 import ResultsScreen from "./components/ResultsScreen";
+import WordSubmissionScreen from "./components/WordSubmissionScreen";
+import WordVotingScreen from "./components/WordVotingScreen";
+import HintSubmissionScreen from "./components/HintSubmissionScreen";
+import HintVotingScreen from "./components/HintVotingScreen";
 import { ensureAnonymousAuth } from "./lib/firebase";
 import {
   advanceTurn,
+  beginHintVoting,
+  beginWordVoting,
   createSession,
   endGame,
+  finalizeHintVote,
   finalizeVotes,
+  finalizeWordVote,
   joinSession,
   kickPlayer,
   makeSessionCode,
   observePlayers,
-  observePrivateWord,
+  observePrivateRole,
   observeSession,
   playAgain,
   setCategory,
   startGame,
   submitClue,
+  submitHintVote,
+  submitProposedHint,
+  submitProposedWord,
   submitVote,
+  submitWordVote,
   updateConnection
 } from "./services/gameService";
-import type { Player, Session } from "./types";
+import type { Player, PrivateRole, Session } from "./types";
 
 const categories = ["", "Food", "Places", "Animals", "Pop Culture"];
 
@@ -44,7 +56,7 @@ function App() {
 
   const [session, setSession] = useState<Session | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
-  const [privateWord, setPrivateWord] = useState<string | null>(null);
+  const [privateRole, setPrivateRole] = useState<PrivateRole>({});
   const [wordHidden, setWordHidden] = useState(false);
 
   useEffect(() => {
@@ -57,7 +69,7 @@ function App() {
     if (!sessionId || !uid) return;
     const unsubSession = observeSession(sessionId, setSession);
     const unsubPlayers = observePlayers(sessionId, setPlayers);
-    const unsubWord = observePrivateWord(sessionId, uid, setPrivateWord);
+    const unsubWord = observePrivateRole(sessionId, uid, setPrivateRole);
     return () => {
       unsubSession();
       unsubPlayers();
@@ -83,8 +95,15 @@ function App() {
     };
   }, [sessionId, uid]);
 
+  useEffect(() => {
+    if (!session || session.status === "playing") return;
+    setWordHidden(false);
+  }, [session]);
+
   const currentTurnPlayerId = session?.turnOrder[session.currentTurnIndex] ?? "";
   const myTurn = currentTurnPlayerId === uid;
+  const privateWord = privateRole.word ?? null;
+  const amImposter = privateRole.isImposter === true;
 
   async function handleHost() {
     if (!uid) return;
@@ -137,6 +156,30 @@ function App() {
     }
   }
 
+  async function handleSubmitProposedWord(word: string) {
+    if (!session) return;
+    await submitProposedWord(session.id, uid, word);
+    await beginWordVoting(session.id).catch(() => undefined);
+  }
+
+  async function handleSubmitWordVote(word: string) {
+    if (!session || amImposter) return;
+    await submitWordVote(session.id, uid, word);
+    await finalizeWordVote(session.id).catch(() => undefined);
+  }
+
+  async function handleSubmitProposedHint(hint: string) {
+    if (!session || amImposter) return;
+    await submitProposedHint(session.id, uid, hint);
+    await beginHintVoting(session.id).catch(() => undefined);
+  }
+
+  async function handleSubmitHintVote(hint: string) {
+    if (!session || amImposter) return;
+    await submitHintVote(session.id, uid, hint);
+    await finalizeHintVote(session.id).catch(() => undefined);
+  }
+
   if (!sessionId) {
     return (
       <>
@@ -186,6 +229,32 @@ function App() {
         <SecretWordScreen word={privateWord} onHide={() => setWordHidden(true)} />
       ) : null}
 
+      {session.status === "word_submission" ? (
+        <WordSubmissionScreen players={players} onSubmitWord={handleSubmitProposedWord} />
+      ) : null}
+
+      {session.status === "word_voting" ? (
+        <WordVotingScreen
+          players={players}
+          myPlayerId={uid}
+          isImposter={amImposter}
+          onSubmitVote={handleSubmitWordVote}
+        />
+      ) : null}
+
+      {session.status === "hint_submission" ? (
+        <HintSubmissionScreen players={players} isImposter={amImposter} onSubmitHint={handleSubmitProposedHint} />
+      ) : null}
+
+      {session.status === "hint_voting" ? (
+        <HintVotingScreen
+          players={players}
+          myPlayerId={uid}
+          isImposter={amImposter}
+          onSubmitVote={handleSubmitHintVote}
+        />
+      ) : null}
+
       {session.status === "playing" && wordHidden ? (
         <ClueRoundScreen session={session} players={players} myPlayerId={uid} onSubmitClue={handleSubmitClue} />
       ) : null}
@@ -207,7 +276,7 @@ function App() {
             setSessionId("");
             setSession(null);
             setPlayers([]);
-            setPrivateWord(null);
+            setPrivateRole({});
             setWordHidden(false);
           }}
         />
